@@ -1,9 +1,9 @@
 ---
 title: "ADR-044: Settings that can change reach a running game"
 ---
-**Status:** accepted
+**Status:** accepted; the transport in decisions 2, 3 and 5 is superseded by [ADR-055](/adr/ADR-055-the-launcher-and-the-runtime-are-two-programs) (2026-10-08). The classification below, the reasons in it, and everything after it stand.
 **Date:** 2026-09-30
-**Related:** [ADR-003](/adr/ADR-003-plugin-isolation), [ADR-007](/adr/ADR-007-host-resources-are-brokered), [ADR-012](/adr/ADR-012-profiles-and-instances), [ADR-019](/adr/ADR-019-development-control-surface), [ADR-038](/adr/ADR-038-plugin-hot-swap)
+**Related:** [ADR-055](/adr/ADR-055-the-launcher-and-the-runtime-are-two-programs), [ADR-003](/adr/ADR-003-plugin-isolation), [ADR-007](/adr/ADR-007-host-resources-are-brokered), [ADR-012](/adr/ADR-012-profiles-and-instances), [ADR-019](/adr/ADR-019-development-control-surface), [ADR-038](/adr/ADR-038-plugin-hot-swap)
 
 ## Decision
 
@@ -35,6 +35,36 @@ title: "ADR-044: Settings that can change reach a running game"
    half a minute, then left until the wanted values change. A client registers
    with the values its environment carried, so a change made while it loads is
    delivered when its socket appears.
+
+## What replaced the socket (2026-10-08)
+
+Decision 2's socket, `<profile>/live/settings.sock` with its connect-per-request
+`set` and `get`, is gone. The same two operations are `settings.set` and
+`settings.get` on the persistent `cordial.runtime/1` connection the client
+serves at `<profile>/runtime/<session>/ctl.sock`, in a `0700` directory the
+launcher makes (ADR-055, `docs/runtime-spec.md`). What did not change:
+
+- **The closed key set** is `cordial_protocol::settings::KEYS`, ten keys, and
+  nothing runs, reads a file, or reaches the engine. An unknown key is named in
+  the reply's `ignored` and the rest apply; a known key with a bad value refuses
+  the whole message. The code that applies a key is `live_settings::apply`,
+  moved nowhere, so every test of it carries over.
+- **One trigger** (decision 3). The launcher watches `shell.json`, debounces,
+  parses strictly and sends what moved.
+- **Delivery is retried** (decision 5): the connection is opened once a second
+  for about half a minute after the spawn, and a settings change made while the
+  client loads is sent when the connection is up.
+
+What changed: the launcher **asks first**. On connecting it reads `settings.get`
+and diffs against what the client says it is running, not against what the
+launch environment was assumed to have given it. And the client **declares** how
+each key reaches it. The table below is now that declaration for the built-in
+runtime, `cordial_runtime::control::declared_settings`: the ten wire keys `live`,
+and `graphics`, `graphics_optimization_mode`, `present_mode`, `mangohud`,
+`vkbasalt` and `unpacked_plugins` `next-launch`. The launcher reports a changed
+next-launch key as applying at the next launch and does not send it; the
+launcher's own copy, `live::CLASSIFICATION`, is the fallback for a runtime that
+did not answer and the check that no `shell.json` key was left undecided.
 
 ## Classification
 
@@ -264,3 +294,7 @@ Frame rate was measured with pointer motion driven for the whole run, because pr
 What would settle it, and neither costs much: take the same input-driven count under `CORDIAL_PRESENT_MODE=fifo` and then `=mailbox`, on each output in turn. If MAILBOX follows the panel, near 60 on the 59.88 Hz one and near 50 on the 49.96 Hz one, the ceiling is the display and the present mode is not escaping it. If it stays near 60 on the 49.96 Hz output, the ceiling is the engine's own pacing and the display is irrelevant. `refresh.rs` notes Cordial has never told the engine the real refresh rate, so that is the third arm worth running.
 
 **Measured 2026-10-03, and the ceiling is the engine's own pacing.** On a 240.001 Hz output (RTX 4070, NVIDIA 615.71.09), with the engine told the real rates (`refresh: nativePassCurrentDisplayRefreshRate 240.001` in the run's log) and input driven at 224-233 moves/s: `CORDIAL_PRESENT_MODE=auto` held 59.9 presents/s and `=fifo` 59.9, p50 frame 16.7 ms in both. Raising `DFIntTaskSchedulerTargetFps` to 240 moved MAILBOX to 216-232/s and FIFO to 193/s (p50 4.2 ms); `=30` held 29.8/s with the same input flowing. So the flat 60 the 2026-08-02 run read is the engine's frame target and the present mode never escapes it — and the third arm above, telling the engine the refresh rate, was in force during this measurement and changed nothing. What this does not cover: an output below 60 Hz (whether the engine follows one down, which the old 49.4 FIFO figure claims), the 35-50 FIFO band of that same 2026-08-02 record, and anything but NVIDIA.
+
+## Display refresh follows a fast display (2026-10-15)
+
+The 2026-10-03 measurement above is the reason Display refresh no longer means "set nothing". A 120 Hz user (issue 103) selected Display refresh, had `nativePassCurrentDisplayRefreshRate 120` in the log, and got 60, exactly as the 240 Hz run predicts: the engine takes the rate as information and paces itself on its scheduler target. When the announced rate rounds to more than 60, the frame-rate layer now holds `DFIntTaskSchedulerTargetFps` at it (`flags::frame_rate_limit_flags_for`), and `load.rs` requests a re-apply when the rate is first announced, because the launch-time document is built before any monitor is known. At 60 Hz or below, or before a rate is known, Display still sets nothing. A number chosen by hand, or in `flags.json`, still wins. **UNVERIFIED on a fast monitor**: the unit tests cover the decision, and nobody here has run the client on a display above 60 Hz since the change.

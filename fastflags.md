@@ -171,11 +171,13 @@ The Android client has no frame-rate row in its own menu, so there are two separ
 
 Neither replaces the other. Frame pacing on FIFO caps you at your panel's rate whatever the limit says. Frame pacing applies at the next launch.
 
-**Frame rate limit** offers Display refresh (sets nothing), or 90, 120, 144, 165 or 240. A new cap takes effect in a running game at once. Going back to Display refresh takes up to two minutes, because the engine does not unset a flag that Roblox's settings leave out.
+**Frame rate limit** offers Display refresh, or 90, 120, 144, 165, 240, 360 or 480. Display refresh holds the engine's target at your monitor's rate when that is above 60 Hz, and sets nothing on a 60 Hz monitor. A new cap takes effect in a running game at once. Going back to Display refresh from a cap takes up to two minutes on a 60 Hz monitor, because the engine does not unset a flag that Roblox's settings leave out.
+
+For a number the row does not offer, set `DFIntTaskSchedulerTargetFps` in the FastFlags editor; your own flags beat the row. Whether the engine honours a target above 240 has not been measured here: 360 and 480 are `INFERRED` to work until someone with a monitor that fast says otherwise.
 
 <Warning>
 
-Do not pick a cap above your display's refresh. On a 60 Hz output a cap of 90 presented about 31 frames a second and 240 about 36, against 57 to 60 with nothing set. That is one headless environment, and on a fast monitor the opposite holds: on a 240 Hz output with an NVIDIA GPU, `DFIntTaskSchedulerTargetFps=240` presented 216-232 frames a second against a flat 59.9 with the engine's own target (measured 2026-10-03). Nothing above 240 is offered because a contributor reports the engine stops there.
+Do not pick a cap above your display's refresh. On a 60 Hz output a cap of 90 presented about 31 frames a second and 240 about 36, against 57 to 60 with nothing set. That is one headless environment, and on a fast monitor the opposite holds: on a 240 Hz output with an NVIDIA GPU, `DFIntTaskSchedulerTargetFps=240` presented 216-232 frames a second against a flat 59.9 with the engine's own target (measured 2026-10-03). A contributor reported that the engine stopped at 240 when asked for 1000; that was not reproduced, and 360 and 480 are offered so it can be checked.
 
 </Warning>
 
@@ -189,9 +191,17 @@ cordial --import-flags --sober                    # finds Sober's own config
 cordial --import-flags list.json --profile NAME --replace
 ```
 
-Flags already set are kept unless the list sets them again. `--replace` starts from empty instead. Values are checked by prefix: `FFlag` takes `True` or `False`, `FInt` a whole number, and `FLog` anything, because a log channel takes either a number or a severity and that is not visible from outside.
+Flags already set are kept unless the list sets them again. `--replace` starts from empty instead. Values are checked by prefix: `FFlag` takes `True` or `False`, `FInt` a whole number, and `FLog` anything, because a log channel takes either a number or a severity and Cordial cannot tell which one a channel wants.
 
 An entry the check refuses is skipped and named, and the rest are imported. A name with no FastFlag prefix is imported and listed, so a typo shows. The Sober path outside the Flatpak (`~/.config/sober/config.json`) is `INFERRED`; only the Flatpak's has been seen.
+
+## Log channels: use a severity name
+
+A `FLog` or `DFLog` channel takes a bare number (`"6"`) or a severity name (`"Verbose"`, `"Warning,6"`), and a number given to a channel that wants a name does not fail: the channel goes silent, so an empty log is not evidence the channel is quiet. **When you do not know which a channel takes, write `"Verbose"`.** Across 177 channels the engine logged under it in a signed-out launch of 2.738.0.1397, every one kept logging with it, and 66 of them (`FLogNativeDM` among them) went quiet when given a bare number.
+
+Look a channel up in [`docs/analysis/flog-channel-shapes.tsv`](https://github.com/luohoa97/cordial/blob/main/docs/analysis/flog-channel-shapes.tsv): `either` kept logging under both, `severity-only` went quiet under a number, and `unscored` is the 644 the landing page never reached, which tells you nothing. When an override in your `flags.json` gives a number to a channel known to need a name, the client log says so at launch (`flags: FLogNativeDM="100" is a bare number, ...`). Channels with no evidence are not warned about.
+
+`python3 tools/flog_channel_shapes.py` prints the shape Roblox's own settings use for the channels they set (139 in the settings fetched on 2026-10-15). Five of them are given a number there and still went quiet under one, so that document is a hint and not the rule. To repeat the measurement on a new build, `tools/flog_channel_survey.py` documents the three launches it takes.
 
 ## If the interface looks coarse
 

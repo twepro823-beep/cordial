@@ -12,9 +12,12 @@ problems reported with the other formats come from those libraries differing.
 
 - **x86-64 Linux, or aarch64.** Nothing has been run on real ARM64 hardware;
   [`multiarch.md`](/multiarch) says what has been checked.
-- **A Wayland session.** X11 works too
-  ([ADR-024](/adr/ADR-024-x11-is-supported-again)); Wayland is the primary
-  backend.
+- **A Wayland session.** Wayland is the primary backend. X11 works too
+  ([ADR-024](/adr/ADR-024-x11-is-supported-again)) and is the rougher one:
+  what you type into a text box is drawn by a small window laid over the box
+  ([ADR-062](/adr/ADR-062-the-x11-editor-is-an-override-redirect-window)),
+  which has been tried under openbox, xfwm4, icewm and Xwayland, and not under
+  KWin, Mutter's X11 mode or a tiling window manager.
 - **Roblox's official Android client, which you supply.** Cordial ships no
   Roblox code, APK or assets.
 
@@ -279,8 +282,12 @@ You need:
 - **GTK4 (4.12 or newer) and libadwaita (1.5 or newer) development packages.**
   Fedora: `dnf install gtk4-devel libadwaita-devel`. Debian/Ubuntu:
   `apt install libgtk-4-dev libadwaita-1-dev`. Arch: `pacman -S gtk4 libadwaita`.
-- **Boost's headers** on x86-64 (`boost-devel`, `libboost-dev`, `boost`), for
-  dynarmic, the VR mode's translator. `--recursive` fetches it.
+- **Boost's headers**, only for Play in VR, which a plain `cargo build` leaves
+  out: build with `--features cordial-runtime/vr` and install `boost-devel`,
+  `libboost-dev` or `boost`. It is for dynarmic, the VR mode's translator, which
+  `--recursive` fetches. Every package built from this repository's recipes has
+  VR turned on; the unsubmitted nixpkgs draft in `packaging/nix/` pins v0.23.2,
+  which predates the feature, and does not name it.
 - **PipeWire's development headers** (`pipewire-devel`, `libpipewire-0.3-dev`),
   optional. With them the build includes the OpenSL ES audio backend; without
   them there is no sound and everything else works. `libpipewire-0.3.so` is
